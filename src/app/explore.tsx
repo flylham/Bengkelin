@@ -1,42 +1,72 @@
-import { ScrollView, Text, View } from "react-native";
+import { useState } from "react";
+import {
+  Alert,
+  StyleSheet,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View,
+} from "react-native";
+import { supabase } from "../../lib/supabase";
 
-import { styles } from "../styles";
+export default function NotesScreen() {
+  const [content, setContent] = useState("");
 
-export default function ExploreScreen() {
+  const handleSave = async () => {
+    const { error } = await supabase.from("notes").insert({ content: content });
+
+    if (error) {
+      Alert.alert("Gagal", error.message);
+    } else {
+      Alert.alert("Berhasil", "Catatan berhasil disimpan.");
+      setContent("");
+    }
+  };
+
   return (
-    <ScrollView style={styles.container}>
-      <View style={styles.header}>
-        <Text style={styles.logo}>Tentang Bengkelin</Text>
+    <View style={styles.container}>
+      <Text style={styles.title}>Catatan Bengkelin</Text>
 
-        <Text style={styles.subtitle}>Informasi layanan bengkel</Text>
-      </View>
+      <TextInput
+        style={styles.input}
+        placeholder="Tulis catatan..."
+        value={content}
+        onChangeText={setContent}
+      />
 
-      <View style={styles.card}>
-        <Text style={styles.serviceName}>Kenapa Bengkelin?</Text>
-
-        <Text style={styles.duration}>
-          Bengkelin membantu kamu menemukan layanan servis kendaraan dengan
-          mudah.
-        </Text>
-      </View>
-
-      <View style={styles.card}>
-        <Text style={styles.serviceName}>Layanan Kami</Text>
-
-        <Text style={styles.duration}>
-          • Ganti Oli{"\n"}• Servis Berkala{"\n"}• Tune Up{"\n"}• Ganti Oli
-          Mobil
-        </Text>
-      </View>
-
-      <View style={styles.card}>
-        <Text style={styles.serviceName}>Jam Operasional</Text>
-
-        <Text style={styles.duration}>
-          Senin - Sabtu{"\n"}
-          08.00 - 17.00 WIB
-        </Text>
-      </View>
-    </ScrollView>
+      <TouchableOpacity style={styles.button} onPress={handleSave}>
+        <Text style={styles.buttonText}>Simpan</Text>
+      </TouchableOpacity>
+    </View>
   );
 }
+
+const styles = StyleSheet.create({
+  container: {
+    flex: 1,
+    padding: 24,
+    justifyContent: "center",
+  },
+  title: {
+    fontSize: 24,
+    fontWeight: "bold",
+    marginBottom: 20,
+  },
+  input: {
+    borderWidth: 1,
+    borderColor: "#ccc",
+    padding: 12,
+    marginBottom: 15,
+    borderRadius: 8,
+  },
+  button: {
+    backgroundColor: "#2563eb",
+    padding: 15,
+    borderRadius: 8,
+    alignItems: "center",
+  },
+  buttonText: {
+    color: "#fff",
+    fontWeight: "bold",
+  },
+});
