@@ -17,6 +17,7 @@ import {
   getVehicleMakesOrEmpty,
 } from "../services/vehicleApi";
 
+import { supabase } from "../../lib/supabase";
 import { useAuth } from "../context/AuthContext";
 import { styles } from "../styles";
 import type { VehicleMake } from "../types/vehicle";
@@ -33,53 +34,9 @@ interface Service {
   color: string;
 }
 
-// Daftar layanan Bengkelin
-const services: Service[] = [
-  {
-    id: 1,
-    name: "Ganti Oli Motor",
-    category: "Motor",
-    price: 75000,
-    duration: "30 Menit",
-    color: "#00fbde",
-  },
-  {
-    id: 2,
-    name: "Ganti Oli Mobil",
-    category: "Mobil",
-    price: 375000,
-    duration: "30 Menit",
-    color: "#00fbde",
-  },
-  {
-    id: 3,
-    name: "Servis Berkala",
-    category: "Motor",
-    price: 150000,
-    duration: "1 Jam",
-    color: "#c507a2",
-  },
-  {
-    id: 4,
-    name: "Tune Up",
-    category: "Mobil",
-    price: 350000,
-    duration: "2 Jam",
-    color: "#3e0be3",
-  },
-  {
-    id: 5,
-    name: "Ganti Roda",
-    category: "Motor",
-    price: 250000,
-    duration: "45 Menit",
-    color: "#f50b0b",
-  },
-];
-
 // Fungsi mengubah angka menjadi format Rupiah
 function formatPrice(price: number) {
-  return "Rp" + price.toLocaleString("id-ID");
+  return "Rp" + Number(price).toLocaleString("id-ID");
 }
 
 export default function HomeScreen() {
@@ -103,16 +60,59 @@ export default function HomeScreen() {
     }
   };
 
-  // menyimpan kata kunci pencarian menggunakan useState
+  // Pencarian dan filter layanan
   const [keyword, setKeyword] = useState("");
-
-  // menyimpan kategori filter yang dipilih
   const [activeFilter, setActiveFilter] = useState<ServiceFilter>("Semua");
 
-  // menyimpan hasil filter layanan
-  const [filteredServices, setFilteredServices] = useState<Service[]>(services);
+  // Data layanan dari Supabase
+  const [services, setServices] = useState<Service[]>([]);
+  const [filteredServices, setFilteredServices] = useState<Service[]>([]);
+  const [serviceLoading, setServiceLoading] = useState(true);
 
-  // memperbarui daftar layanan saat keyword atau filter berubah
+  // Mengambil daftar layanan dari Supabase
+  const loadServices = async () => {
+    try {
+      setServiceLoading(true);
+
+      const { data, error } = await supabase
+        .from("services")
+        .select("*")
+        .order("id", { ascending: true });
+
+      if (error) throw error;
+
+      setServices((data ?? []) as Service[]);
+    } catch (error: any) {
+      console.error("Gagal mengambil layanan:", error);
+      Alert.alert(
+        "Gagal Memuat Layanan",
+        error.message ?? "Data layanan gagal dimuat.",
+      );
+    } finally {
+      setServiceLoading(false);
+    }
+  };
+
+  // Mengambil layanan saat halaman pertama dibuka
+  useEffect(() => {
+    loadServices();
+  }, []);
+
+  // Filter layanan berdasarkan pencarian dan kategori
+  useEffect(() => {
+    const result = services.filter((service) => {
+      const matchesKeyword = service.name
+        .toLowerCase()
+        .includes(keyword.toLowerCase());
+
+      const matchesCategory =
+        activeFilter === "Semua" || service.category === activeFilter;
+
+      return matchesKeyword && matchesCategory;
+    });
+
+    setFilteredServices(result);
+  }, [keyword, activeFilter, services]);
 
   // Filter tampilan merek kendaraan
   const [activeVehicleFilter, setActiveVehicleFilter] =
@@ -130,37 +130,19 @@ export default function HomeScreen() {
   // Merek motor yang dipilih
   const [selectedMotor, setSelectedMotor] = useState<VehicleMake | null>(null);
 
-  // Status loading API
+  // Status loading API kendaraan
   const [loading, setLoading] = useState(true);
 
-  // Pesan error API
+  // Pesan error API kendaraan
   const [errorMessage, setErrorMessage] = useState("");
 
-  // Filter layanan berdasarkan pencarian dan kategori
-  useEffect(() => {
-    const result = services.filter((service) => {
-      const matchesKeyword = service.name
-        .toLowerCase()
-        .includes(keyword.toLowerCase());
-
-      const matchesCategory =
-        activeFilter === "Semua" || service.category === activeFilter;
-
-      return matchesKeyword && matchesCategory;
-    });
-
-    setFilteredServices(result);
-  }, [keyword, activeFilter]);
-
-  // pilihan kategori filter
   // Mengambil data merek mobil dan motor dari API
-  // Fungsi ini tetap mempertahankan alur loading, error, dan state sebelumnya.
   const loadVehicleMakes = async () => {
     try {
       setLoading(true);
       setErrorMessage("");
 
-      // 1. CUSTOM ASYNC FUNCTION + PRE-BUILT PROMISE.ALL
+      // 1. Async/Await + Promise.all
       const [carsAsync, motorcyclesAsync] = await Promise.all([
         getVehicleMakes().catch((error: unknown) => {
           console.error(
@@ -178,27 +160,24 @@ export default function HomeScreen() {
         }),
       ]);
 
-      // 2. PRE-BUILT FETCH + PROMISE .THEN()
+      // 2. Fetch + Promise .then()
       const [carsThen, motorcyclesThen] = await Promise.all([
         getVehicleMakesOrEmpty(),
         getMotorcycleMakesWithThen().catch((error: unknown) => {
           console.error("Gagal mengambil data motor dengan .then():", error);
-
-          // Promise.resolve() mengembalikan Promise yang berhasil
-          // dengan nilai cadangan berupa array kosong.
           return Promise.resolve<VehicleMake[]>([]);
         }),
       ]);
 
-      // 3. MENYIMPAN DATA KE DALAM STATE
+      // 3. Menyimpan data ke dalam state
       const finalCars = carsAsync.length > 0 ? carsAsync : carsThen;
+
       const finalMotorcycles =
         motorcyclesAsync.length > 0 ? motorcyclesAsync : motorcyclesThen;
 
       setVehicleMakes(finalCars);
       setMotorcycleMakes(finalMotorcycles);
 
-      // Menampilkan jumlah data dari kedua pendekatan di console.
       console.log("=== HASIL ASYNC/AWAIT ===");
       console.log("Jumlah merek mobil:", carsAsync.length);
       console.log("Jumlah merek motor:", motorcyclesAsync.length);
@@ -207,15 +186,12 @@ export default function HomeScreen() {
       console.log("Jumlah merek mobil:", carsThen.length);
       console.log("Jumlah merek motor:", motorcyclesThen.length);
 
-      // Jika kedua pendekatan sama-sama tidak mendapatkan data,
-      // tampilkan pesan agar pengguna dapat mencoba kembali.
       if (finalCars.length === 0 && finalMotorcycles.length === 0) {
         setErrorMessage(
           "Data kendaraan tidak tersedia. Periksa koneksi internet lalu coba lagi.",
         );
       }
     } catch (error) {
-      // Menangani error yang tidak tertangani oleh catch masing-masing request.
       console.error("Kesalahan mengambil data kendaraan:", error);
 
       setErrorMessage(
@@ -224,12 +200,11 @@ export default function HomeScreen() {
           : "Terjadi kesalahan saat mengambil data",
       );
     } finally {
-      // Loading selalu dihentikan setelah seluruh proses selesai.
       setLoading(false);
     }
   };
 
-  // Mengambil data saat halaman pertama dibuka
+  // Mengambil data kendaraan saat halaman pertama dibuka
   useEffect(() => {
     loadVehicleMakes();
   }, []);
@@ -277,7 +252,6 @@ export default function HomeScreen() {
         </Pressable>
       </View>
 
-      {/* kolom pencarian layanan */}
       {/* INFORMASI MEREK KENDARAAN */}
       <View style={styles.card}>
         <Text style={styles.serviceName}>Informasi Merek Kendaraan</Text>
@@ -309,7 +283,7 @@ export default function HomeScreen() {
           ))}
         </View>
 
-        {/* KONDISI LOADING */}
+        {/* KONDISI LOADING KENDARAAN */}
         {loading ? (
           <View
             style={{
@@ -318,13 +292,11 @@ export default function HomeScreen() {
             }}
           >
             <ActivityIndicator size="large" color="#333" />
-
             <Text style={{ marginTop: 10 }}>
               Sedang mengambil data dari server...
             </Text>
           </View>
         ) : errorMessage ? (
-          /* KONDISI ERROR */
           <View style={{ marginTop: 10 }}>
             <Text style={{ color: "red" }}>{errorMessage}</Text>
 
@@ -333,9 +305,8 @@ export default function HomeScreen() {
             </Pressable>
           </View>
         ) : (
-          /* DATA KENDARAAN */
           <View style={{ marginTop: 15 }}>
-            {/* FILTER MOBIL */}
+            {/* DAFTAR MEREK MOBIL */}
             {activeVehicleFilter === "Mobil" && (
               <View>
                 <Text style={[styles.serviceName, { marginBottom: 10 }]}>
@@ -384,7 +355,6 @@ export default function HomeScreen() {
                   </Text>
                 )}
 
-                {/* MOBIL YANG DIPILIH */}
                 {selectedCar && (
                   <Text style={{ marginTop: 5 }}>
                     Mobil pilihan: {selectedCar.MakeName}
@@ -393,7 +363,7 @@ export default function HomeScreen() {
               </View>
             )}
 
-            {/* FILTER MOTOR */}
+            {/* DAFTAR MEREK MOTOR */}
             {activeVehicleFilter === "Motor" && (
               <View>
                 <Text style={[styles.serviceName, { marginBottom: 10 }]}>
@@ -442,7 +412,6 @@ export default function HomeScreen() {
                   </Text>
                 )}
 
-                {/* MOTOR YANG DIPILIH */}
                 {selectedMotor && (
                   <Text style={{ marginTop: 5 }}>
                     Motor pilihan: {selectedMotor.MakeName}
@@ -464,7 +433,6 @@ export default function HomeScreen() {
         placeholder="Contoh: ganti oli..."
       />
 
-      {/* tombol filter berdasarkan jenis kendaraan */}
       {/* FILTER LAYANAN */}
       <View style={styles.filterRow}>
         {filters.map((filter) => (
@@ -488,7 +456,6 @@ export default function HomeScreen() {
         ))}
       </View>
 
-      {/* menampilkan jumlah layanan hasil filter */}
       {/* JUMLAH LAYANAN */}
       <View style={styles.listHeading}>
         <Text style={styles.sectionTitle}>Layanan Bengkel</Text>
@@ -498,9 +465,15 @@ export default function HomeScreen() {
         </Text>
       </View>
 
-      {/* menampilkan layanan yang sudah difilter */}
-      {/* DAFTAR LAYANAN */}
-      {filteredServices.length > 0 ? (
+      {/* DAFTAR LAYANAN DARI SUPABASE */}
+      {serviceLoading ? (
+        <View style={{ padding: 20, alignItems: "center" }}>
+          <ActivityIndicator size="large" color="#333" />
+          <Text style={{ marginTop: 10 }}>
+            Sedang mengambil data layanan...
+          </Text>
+        </View>
+      ) : filteredServices.length > 0 ? (
         filteredServices.map((service) => (
           <View key={service.id} style={styles.card}>
             <View style={styles.cardHeader}>
@@ -513,7 +486,6 @@ export default function HomeScreen() {
 
             <Text style={styles.price}>{formatPrice(service.price)}</Text>
 
-            {/* router.push membuka halaman booking dan mengirim parameter layanan */}
             {/* TOMBOL BOOKING */}
             <Pressable
               style={styles.button}
@@ -528,14 +500,14 @@ export default function HomeScreen() {
                     "Pilih Kendaraan",
                     `Silakan pilih merek ${service.category.toLowerCase()} terlebih dahulu.`,
                   );
-
                   return;
                 }
 
-                // Mengirim data ke halaman booking
+                // Mengirim data layanan dan kendaraan ke halaman booking
                 router.push({
                   pathname: "/booking",
                   params: {
+                    serviceId: String(service.id),
                     service: service.name,
                     category: service.category,
                     price: String(service.price),
@@ -550,12 +522,20 @@ export default function HomeScreen() {
           </View>
         ))
       ) : (
-        // tampilan saat layanan tidak ditemukan
-        /* JIKA LAYANAN TIDAK DITEMUKAN */
         <View style={styles.card}>
           <Text style={styles.serviceName}>Layanan tidak ditemukan</Text>
 
-          <Text style={styles.duration}>Coba kata kunci yang lain.</Text>
+          <Text style={styles.duration}>
+            {services.length === 0
+              ? "Belum ada data layanan di database."
+              : "Coba kata kunci atau kategori yang lain."}
+          </Text>
+
+          {services.length === 0 && (
+            <Pressable style={styles.button} onPress={loadServices}>
+              <Text style={styles.buttonText}>Muat Ulang Layanan</Text>
+            </Pressable>
+          )}
         </View>
       )}
 
