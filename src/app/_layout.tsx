@@ -1,25 +1,49 @@
-import * as Notifications from "expo-notifications";
 import { Stack, useRouter, useSegments } from "expo-router";
 import { useEffect } from "react";
-import { ActivityIndicator, View } from "react-native";
+import { ActivityIndicator, Platform, View } from "react-native";
 
 import { AuthProvider, useAuth } from "../context/AuthContext";
-
-// Mengatur tampilan notifikasi saat aplikasi sedang terbuka
-Notifications.setNotificationHandler({
-  handleNotification: async () => ({
-    shouldShowBanner: true,
-    shouldShowList: true,
-    shouldPlaySound: true,
-    shouldSetBadge: false,
-  }),
-});
 
 function RootNavigator() {
   const { user, loading } = useAuth();
   const router = useRouter();
   const segments = useSegments();
 
+  // Mengatur notifikasi untuk Android dan iOS
+  useEffect(() => {
+    if (Platform.OS === "web") return;
+
+    let active = true;
+
+    async function setupNotifications() {
+      try {
+        const Notifications = await import("expo-notifications");
+
+        if (!active) return;
+
+        Notifications.setNotificationHandler({
+          handleNotification: async () => ({
+            shouldShowBanner: true,
+            shouldShowList: true,
+            shouldPlaySound: true,
+            shouldSetBadge: false,
+          }),
+        });
+
+        console.log("Notification handler berhasil diatur.");
+      } catch (error) {
+        console.error("Gagal mengatur notification handler:", error);
+      }
+    }
+
+    setupNotifications();
+
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  // Mengatur autentikasi pengguna
   useEffect(() => {
     if (loading) return;
 

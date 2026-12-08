@@ -11,14 +11,12 @@ import {
 } from "react-native";
 
 import * as Location from "expo-location";
-import * as Notifications from "expo-notifications";
 
 import { supabase } from "../../lib/supabase";
 import { useAuth } from "../context/AuthContext";
 import { styles } from "../styles";
 
 export default function BookingScreen() {
-  // Mengambil data layanan dan kendaraan
   const params = useLocalSearchParams<{
     serviceId?: string;
     service?: string;
@@ -30,25 +28,21 @@ export default function BookingScreen() {
 
   const { user } = useAuth();
 
-  // Status booking
   const [bookingSuccess, setBookingSuccess] = useState(false);
   const [saving, setSaving] = useState(false);
-
-  // Data lokasi GPS
   const [userLocation, setUserLocation] =
     useState<Location.LocationObject | null>(null);
-
   const [locationLoading, setLocationLoading] = useState(true);
 
   const price = Number(params.price ?? 0);
 
-  // Mengambil izin notifikasi browser
+  // Meminta izin notifikasi browser
   async function requestWebNotificationPermission() {
-    if (Platform.OS !== "web") return null;
+    if (Platform.OS !== "web") return false;
 
     if (typeof window === "undefined" || !("Notification" in window)) {
-      console.log("Browser tidak mendukung Web Notifications API.");
-      return null;
+      console.log("Browser tidak mendukung notifikasi.");
+      return false;
     }
 
     try {
@@ -58,56 +52,20 @@ export default function BookingScreen() {
         permission = await Notification.requestPermission();
       }
 
-      console.log("Status izin notifikasi browser:", permission);
+      console.log("Izin notifikasi browser:", permission);
 
-      return permission;
+      return permission === "granted";
     } catch (error) {
       console.error("Gagal meminta izin notifikasi browser:", error);
-      return null;
+      return false;
     }
   }
 
-  // Mengambil lokasi GPS
-  const getUserLocation = async () => {
-    try {
-      setLocationLoading(true);
-
-      const permission = await Location.requestForegroundPermissionsAsync();
-
-      if (!permission.granted) {
-        Alert.alert(
-          "Izin Lokasi Ditolak",
-          "Izinkan akses lokasi agar lokasi booking dapat disimpan.",
-        );
-        return;
-      }
-
-      const location = await Location.getCurrentPositionAsync({
-        accuracy: Location.Accuracy.High,
-      });
-
-      setUserLocation(location);
-
-      console.log("Lokasi pengguna:", location.coords);
-    } catch (error: any) {
-      console.error("Gagal mengambil lokasi:", error);
-
-      Alert.alert(
-        "Gagal Mengambil Lokasi",
-        error.message ?? "Periksa GPS dan koneksi perangkat.",
-      );
-    } finally {
-      setLocationLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    getUserLocation();
-  }, []);
-
-  // Mengirim notifikasi sesuai platform
+  // Mengirim notifikasi booking berhasil
   async function sendBookingNotification() {
-    // NOTIFIKASI WEB
+    const title = "Booking Berhasil!";
+    const body = `Booking layanan ${params.service ?? "servis"} berhasil dibuat. Silakan tunggu konfirmasi dari bengkel.`;
+
     if (Platform.OS === "web") {
       if (typeof window === "undefined" || !("Notification" in window)) {
         console.log("Browser tidak mendukung notifikasi.");
@@ -120,9 +78,8 @@ export default function BookingScreen() {
       }
 
       try {
-        new Notification("Booking Berhasil!", {
-          body: `Booking layanan ${params.service ?? "servis"} berhasil dibuat. Silakan tunggu konfirmasi dari bengkel.`,
-          icon: "/favicon.png",
+        new Notification(title, {
+          body,
         });
 
         console.log("Notifikasi Web berhasil ditampilkan.");
@@ -133,16 +90,8 @@ export default function BookingScreen() {
       return;
     }
 
-    // NOTIFIKASI ANDROID DAN IOS
     try {
-      if (Platform.OS === "android") {
-        await Notifications.setNotificationChannelAsync("booking", {
-          name: "Notifikasi Booking",
-          importance: Notifications.AndroidImportance.HIGH,
-          vibrationPattern: [0, 250, 250, 250],
-          sound: "default",
-        });
-      }
+      const Notifications = await import("expo-notifications");
 
       const currentPermission = await Notifications.getPermissionsAsync();
 
@@ -162,8 +111,8 @@ export default function BookingScreen() {
 
       await Notifications.scheduleNotificationAsync({
         content: {
-          title: "Booking Berhasil!",
-          body: `Booking layanan ${params.service ?? "servis"} berhasil dibuat. Silakan tunggu konfirmasi dari bengkel.`,
+          title,
+          body,
           sound: "default",
           data: {
             type: "booking_success",
@@ -178,8 +127,47 @@ export default function BookingScreen() {
     }
   }
 
+  // Mengambil lokasi GPS pengguna
+  const getUserLocation = async () => {
+    try {
+      setLocationLoading(true);
+
+      const permission = await Location.requestForegroundPermissionsAsync();
+
+      if (!permission.granted) {
+        Alert.alert(
+          "Izin Lokasi Ditolak",
+          "Izinkan akses lokasi agar lokasi booking dapat disimpan.",
+        );
+        return;
+      }
+
+      const location = await Location.getCurrentPositionAsync({
+        accuracy: Location.Accuracy.High,
+      });
+
+      setUserLocation(location);
+      console.log("Lokasi pengguna:", location.coords);
+    } catch (error: any) {
+      console.error("Gagal mengambil lokasi:", error);
+
+      Alert.alert(
+        "Gagal Mengambil Lokasi",
+        error.message ?? "Periksa GPS dan koneksi perangkat.",
+      );
+    } finally {
+      setLocationLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    getUserLocation();
+  }, []);
+
   // Menyimpan booking ke Supabase
   async function confirmBooking() {
+    if (saving) return;
+
     if (!user) {
       Alert.alert("Login Diperlukan", "Silakan login terlebih dahulu.");
       return;
@@ -212,8 +200,7 @@ export default function BookingScreen() {
     try {
       setSaving(true);
 
-      // Meminta izin browser sebelum menyimpan booking.
-      // Permintaan izin harus dilakukan dari interaksi tombol pengguna.
+      // Meminta izin notifikasi web sebelum menyimpan booking
       if (Platform.OS === "web") {
         await requestWebNotificationPermission();
       }
@@ -232,16 +219,13 @@ export default function BookingScreen() {
         status: "Menunggu",
       });
 
-      if (error) {
-        throw error;
-      }
+      if (error) throw error;
 
       console.log("Booking berhasil disimpan ke Supabase.");
 
       // Mengirim notifikasi setelah booking berhasil disimpan
       await sendBookingNotification();
 
-      // Menampilkan halaman sukses
       setBookingSuccess(true);
     } catch (error: any) {
       console.error("Gagal menyimpan booking:", error);
@@ -304,7 +288,6 @@ export default function BookingScreen() {
             {"Rp" + price.toLocaleString("id-ID")}
           </Text>
 
-          {/* Informasi lokasi GPS */}
           <Text style={styles.duration}>Lokasi Booking (GPS)</Text>
 
           {locationLoading ? (
@@ -335,6 +318,7 @@ export default function BookingScreen() {
               <Pressable
                 style={styles.secondaryButton}
                 onPress={getUserLocation}
+                disabled={locationLoading}
               >
                 <Text style={styles.secondaryButtonText}>
                   Coba Ambil Lokasi Lagi
@@ -343,7 +327,6 @@ export default function BookingScreen() {
             </View>
           )}
 
-          {/* Tombol konfirmasi booking */}
           <Pressable
             style={styles.button}
             onPress={confirmBooking}
@@ -354,7 +337,6 @@ export default function BookingScreen() {
             </Text>
           </Pressable>
 
-          {/* Tombol kembali */}
           <Pressable
             style={styles.secondaryButton}
             onPress={() => router.back()}
