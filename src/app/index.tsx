@@ -456,6 +456,19 @@ export default function HomeScreen() {
         ))}
       </View>
 
+      <Pressable
+        style={[
+          styles.button,
+          {
+            marginTop: 8,
+            backgroundColor: "#0d6efd",
+          },
+        ]}
+        onPress={() => router.push("/explore")}
+      >
+        <Text style={styles.buttonText}>Lihat Riwayat Booking</Text>
+      </Pressable>
+
       {/* JUMLAH LAYANAN */}
       <View style={styles.listHeading}>
         <Text style={styles.sectionTitle}>Layanan Bengkel</Text>
