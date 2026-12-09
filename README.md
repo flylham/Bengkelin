@@ -56,7 +56,13 @@ Join our community of developers creating universal apps.
 - [Discord community](https://chat.expo.dev): Chat with Expo users and ask questions.
 
 <Pressable
-style={[styles.button, { marginTop: 10 }]}
-onPress={() => router.push("/notes")} >
-<Text style={styles.buttonText}>Buka Notes</Text>
+style={[
+styles.button,
+{
+marginTop: 8,
+backgroundColor: "#0d6efd",
+},
+]}
+onPress={() => router.push("/riwayat")} >
+<Text style={styles.buttonText}>Lihat Riwayat Booking</Text>
 </Pressable>

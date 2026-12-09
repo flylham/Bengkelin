@@ -107,6 +107,12 @@ function RootNavigator() {
           title: "Login Bengkelin",
         }}
       />
+      <Stack.Screen
+        name="dokumen"
+        options={{
+          title: "Dokumen Bengkelin",
+        }}
+      />
     </Stack>
   );
 }
