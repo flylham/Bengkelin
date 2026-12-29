@@ -456,6 +456,48 @@ export default function HomeScreen() {
         ))}
       </View>
 
+      <Pressable
+        onPress={() => router.push("/push")}
+        style={{
+          backgroundColor: "#2563eb",
+          padding: 15,
+          borderRadius: 10,
+          marginTop: 10,
+        }}
+      >
+        <Text style={{ color: "white", textAlign: "center" }}>
+          Push Notification
+        </Text>
+      </Pressable>
+
+      <Pressable
+        onPress={() => router.push("/notifications")}
+        style={{
+          backgroundColor: "#2563eb",
+          padding: 15,
+          borderRadius: 10,
+          marginTop: 10,
+        }}
+      >
+        <Text style={{ color: "white", textAlign: "center" }}>
+          Notification
+        </Text>
+      </Pressable>
+
+      <Pressable
+        onPress={() => router.push("/bookingreminder")}
+        style={{
+          backgroundColor: "#2563eb",
+          padding: 15,
+          borderRadius: 10,
+          marginTop: 10,
+        }}
+      >
+        <Text style={{ color: "white", textAlign: "center" }}>
+          Notification
+        </Text>
+      </Pressable>
+
       {/* JUMLAH LAYANAN */}
       <View style={styles.listHeading}>
         <Text style={styles.sectionTitle}>Layanan Bengkel</Text>

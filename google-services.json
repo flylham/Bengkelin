@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "7664817568",
+    "project_id": "bengkelin-fe8e7",
+    "storage_bucket": "bengkelin-fe8e7.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:7664817568:android:7ebeeb5296d67c1b2e40c5",
+        "android_client_info": {
+          "package_name": "com.rafly.bengkelin"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDC--B4l83bEZKqYopL6IwKdiMjLMzXOwE"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

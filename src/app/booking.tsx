@@ -116,6 +116,7 @@ export default function BookingScreen() {
           sound: "default",
           data: {
             type: "booking_success",
+            screen: "/",
           },
         },
         trigger: null,

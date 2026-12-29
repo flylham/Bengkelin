@@ -1,49 +1,121 @@
 import { Stack, useRouter, useSegments } from "expo-router";
-import { useEffect } from "react";
+
+import { useEffect, useRef } from "react";
+
 import { ActivityIndicator, Platform, View } from "react-native";
+
+import * as Notifications from "expo-notifications";
 
 import { AuthProvider, useAuth } from "../context/AuthContext";
 
+// Mengatur tampilan notifikasi ketika aplikasi terbuka.
+Notifications.setNotificationHandler({
+  handleNotification: async () => ({
+    shouldShowBanner: true,
+    shouldShowList: true,
+    shouldPlaySound: true,
+    shouldSetBadge: false,
+  }),
+});
+
 function RootNavigator() {
   const { user, loading } = useAuth();
+
   const router = useRouter();
   const segments = useSegments();
 
-  // Mengatur notifikasi untuk Android dan iOS
+  const lastResponseId = useRef<string | null>(null);
+
+  // Fungsi mengarahkan pengguna berdasarkan payload.
+  function routeToNotification(data: Record<string, any> = {}) {
+    const screen = data.screen;
+
+    // Daftar halaman yang diizinkan.
+    const allowedRoutes = ["/", "/booking", "/push", "/notifications"];
+
+    const destination =
+      typeof screen === "string" && allowedRoutes.includes(screen)
+        ? screen
+        : "/";
+
+    console.log("Notification payload:", data);
+    console.log("Notification destination:", destination);
+
+    // Pastikan pengguna sudah login sebelum membuka halaman.
+    if (!user) {
+      router.replace("/login");
+      return;
+    }
+
+    router.push(destination as any);
+  }
+
+  // Menangani lifecycle notifikasi.
   useEffect(() => {
     if (Platform.OS === "web") return;
 
     let active = true;
 
-    async function setupNotifications() {
+    // Listener ketika notifikasi diterima saat aplikasi terbuka.
+    const receivedListener = Notifications.addNotificationReceivedListener(
+      (notification) => {
+        console.log(
+          "Notifikasi diterima:",
+          notification.request.content.data ?? {},
+        );
+      },
+    );
+
+    // Listener ketika pengguna mengetuk notifikasi.
+    const responseListener =
+      Notifications.addNotificationResponseReceivedListener((response) => {
+        const responseId = response.notification.request.identifier;
+
+        if (lastResponseId.current === responseId) {
+          return;
+        }
+
+        lastResponseId.current = responseId;
+
+        const data = response.notification.request.content.data ?? {};
+
+        routeToNotification(data);
+      });
+
+    // Menangani notifikasi ketika aplikasi dibuka dari keadaan mati.
+    async function checkLastNotification() {
       try {
-        const Notifications = await import("expo-notifications");
+        const response = await Notifications.getLastNotificationResponseAsync();
 
-        if (!active) return;
+        if (!active || !response) return;
 
-        Notifications.setNotificationHandler({
-          handleNotification: async () => ({
-            shouldShowBanner: true,
-            shouldShowList: true,
-            shouldPlaySound: true,
-            shouldSetBadge: false,
-          }),
-        });
+        const responseId = response.notification.request.identifier;
 
-        console.log("Notification handler berhasil diatur.");
+        if (lastResponseId.current === responseId) {
+          return;
+        }
+
+        lastResponseId.current = responseId;
+
+        const data = response.notification.request.content.data ?? {};
+
+        routeToNotification(data);
       } catch (error) {
-        console.error("Gagal mengatur notification handler:", error);
+        console.error("Gagal membaca notifikasi terakhir:", error);
       }
     }
 
-    setupNotifications();
+    checkLastNotification();
 
     return () => {
       active = false;
-    };
-  }, []);
 
-  // Mengatur autentikasi pengguna
+      receivedListener.remove();
+      responseListener.remove();
+    };
+  }, [user]);
+
+  // Proteksi halaman berdasarkan status login.
   useEffect(() => {
     if (loading) return;
 
@@ -102,11 +174,33 @@ function RootNavigator() {
       />
 
       <Stack.Screen
-        name="notes"
+        name="push"
         options={{
-          title: "Login Bengkelin",
+          title: "Push Notification",
         }}
       />
+
+      <Stack.Screen
+        name="notifications"
+        options={{
+          title: "Notifikasi Bengkelin",
+        }}
+      />
+
+      <Stack.Screen
+        name="bookingreminder"
+        options={{
+          title: "Reminder Bengkelin",
+        }}
+      />
+
+      <Stack.Screen
+        name="notes"
+        options={{
+          title: "Catatan",
+        }}
+      />
+
       <Stack.Screen
         name="dokumen"
         options={{
