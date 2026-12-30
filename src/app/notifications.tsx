@@ -1,73 +1,114 @@
-import { useState } from "react";
-import { Alert, Pressable, ScrollView, Text, View } from "react-native";
+import { useEffect, useState } from "react";
+import {
+  Alert,
+  Platform,
+  Pressable,
+  ScrollView,
+  Text,
+  View,
+} from "react-native";
 
 import * as Notifications from "expo-notifications";
 
+const SERVICE_REMINDER_ID = "bengkelin-early-service-reminder";
+const SERVICE_REMINDER_CHANNEL_ID = "service-reminders";
+
 export default function NotificationsScreen() {
-  const [notificationId, setNotificationId] = useState<string | null>(null);
+  const [isScheduled, setIsScheduled] = useState(false);
+  const [loading, setLoading] = useState(false);
 
-  // Notifikasi langsung.
-  async function sendInstantNotification() {
+  useEffect(() => {
+    async function loadReminderStatus() {
+      try {
+        const scheduled =
+          await Notifications.getAllScheduledNotificationsAsync();
+        const obsoleteReminders = scheduled.filter((notification) => {
+          const type = notification.content.data?.type;
+          return type === "service_reminder" || type === "daily_reminder";
+        });
+
+        await Promise.all(
+          obsoleteReminders.map((notification) =>
+            Notifications.cancelScheduledNotificationAsync(
+              notification.identifier,
+            ),
+          ),
+        );
+
+        setIsScheduled(
+          scheduled.some(
+            (notification) =>
+              notification.identifier === SERVICE_REMINDER_ID,
+          ),
+        );
+      } catch (error) {
+        console.error("Gagal memeriksa pengingat servis:", error);
+        Alert.alert(
+          "Gagal Memeriksa Pengingat",
+          "Status pengingat servis tidak dapat diperiksa.",
+        );
+      }
+    }
+
+    void loadReminderStatus();
+  }, []);
+
+  async function requestNotificationPermission() {
+    if (Platform.OS === "android") {
+      await Notifications.setNotificationChannelAsync(
+        SERVICE_REMINDER_CHANNEL_ID,
+        {
+          name: "Pengingat Servis Pagi",
+          importance: Notifications.AndroidImportance.HIGH,
+          vibrationPattern: [0, 250, 250, 250],
+          lightColor: "#2563EB",
+        },
+      );
+    }
+
+    const currentPermission = await Notifications.getPermissionsAsync();
+    let status = currentPermission.status;
+
+    if (status !== "granted") {
+      const requestedPermission =
+        await Notifications.requestPermissionsAsync();
+      status = requestedPermission.status;
+    }
+
+    return status === "granted";
+  }
+
+  async function enableReminder() {
+    if (loading) return;
+
     try {
+      setLoading(true);
+      const permissionGranted = await requestNotificationPermission();
+
+      if (!permissionGranted) {
+        Alert.alert(
+          "Izin Notifikasi Ditolak",
+          "Aktifkan izin notifikasi Bengkelin di pengaturan perangkat untuk memakai pengingat.",
+        );
+        return;
+      }
+
+      await Notifications.cancelScheduledNotificationAsync(
+        SERVICE_REMINDER_ID,
+      );
       await Notifications.scheduleNotificationAsync({
+        identifier: SERVICE_REMINDER_ID,
         content: {
-          title: "Bengkelin",
-          body: "Selamat datang di Bengkelin!",
+          title: "Rencanakan Servis Pagi",
+          body: "Ingin servis saat awal bengkel buka? Pilih layanan dan bengkel lebih awal di Bengkelin.",
           sound: "default",
           data: {
             screen: "/",
-            type: "welcome",
+            type: "early_service_reminder",
           },
-        },
-        trigger: null,
-      });
-
-      Alert.alert("Berhasil", "Notifikasi langsung dikirim.");
-    } catch (error: any) {
-      Alert.alert("Gagal", error.message);
-    }
-  }
-
-  // Notifikasi tertunda 10 detik.
-  async function scheduleNotification() {
-    try {
-      const id = await Notifications.scheduleNotificationAsync({
-        content: {
-          title: "Pengingat Servis Bengkelin",
-          body: "Jangan lupa melakukan servis kendaraan!",
-          sound: "default",
-          data: {
-            screen: "/booking",
-            type: "service_reminder",
-          },
-        },
-        trigger: {
-          type: Notifications.SchedulableTriggerInputTypes.TIME_INTERVAL,
-          seconds: 10,
-          repeats: false,
-        },
-      });
-
-      setNotificationId(id);
-
-      Alert.alert("Berhasil", "Pengingat dijadwalkan 10 detik lagi.");
-    } catch (error: any) {
-      Alert.alert("Gagal", error.message);
-    }
-  }
-
-  // Pengingat harian pukul 08.00.
-  async function scheduleDailyNotification() {
-    try {
-      const id = await Notifications.scheduleNotificationAsync({
-        content: {
-          title: "Waktunya Servis Kendaraan!",
-          body: "Periksa jadwal servis kendaraanmu di Bengkelin.",
-          sound: "default",
-          data: {
-            screen: "/",
-            type: "daily_reminder",
-          },
+          ...(Platform.OS === "android"
+            ? { channelId: SERVICE_REMINDER_CHANNEL_ID }
+            : {}),
         },
         trigger: {
           type: Notifications.SchedulableTriggerInputTypes.DAILY,
@@ -76,26 +117,45 @@ export default function NotificationsScreen() {
         },
       });
 
-      setNotificationId(id);
-
-      Alert.alert("Berhasil", "Pengingat harian pukul 08.00 berhasil dibuat.");
-    } catch (error: any) {
-      Alert.alert("Gagal", error.message);
+      setIsScheduled(true);
+      Alert.alert(
+        "Pengingat Diaktifkan",
+        "Bengkelin akan mengingatkanmu setiap hari pukul 08.00.",
+      );
+    } catch (error) {
+      console.error("Gagal menjadwalkan pengingat servis:", error);
+      Alert.alert(
+        "Gagal Mengaktifkan Pengingat",
+        error instanceof Error
+          ? error.message
+          : "Pengingat servis tidak dapat dijadwalkan.",
+      );
+    } finally {
+      setLoading(false);
     }
   }
 
-  // Membatalkan notifikasi berdasarkan ID.
-  async function cancelNotification() {
-    if (!notificationId) {
-      Alert.alert("Informasi", "Belum ada notifikasi terjadwal.");
-      return;
+  async function disableReminder() {
+    if (loading) return;
+
+    try {
+      setLoading(true);
+      await Notifications.cancelScheduledNotificationAsync(
+        SERVICE_REMINDER_ID,
+      );
+      setIsScheduled(false);
+      Alert.alert("Pengingat Dinonaktifkan", "Pengingat servis pagi dibatalkan.");
+    } catch (error) {
+      console.error("Gagal membatalkan pengingat servis:", error);
+      Alert.alert(
+        "Gagal Membatalkan Pengingat",
+        error instanceof Error
+          ? error.message
+          : "Pengingat servis tidak dapat dibatalkan.",
+      );
+    } finally {
+      setLoading(false);
     }
-
-    await Notifications.cancelScheduledNotificationAsync(notificationId);
-
-    setNotificationId(null);
-
-    Alert.alert("Berhasil", "Notifikasi terjadwal berhasil dibatalkan.");
   }
 
   return (
@@ -103,71 +163,47 @@ export default function NotificationsScreen() {
       style={{ flex: 1, backgroundColor: "#F4F6FA" }}
       contentContainerStyle={{ padding: 20, gap: 15 }}
     >
-      <Text style={{ fontSize: 24, fontWeight: "bold" }}>
-        Notifikasi Bengkelin
-      </Text>
-
-      <Text style={{ color: "#666" }}>
-        Kelola pemberitahuan dan pengingat servis kendaraan.
-      </Text>
-
-      <Pressable
-        onPress={sendInstantNotification}
-        style={buttonStyle("#2563EB")}
-      >
-        <Text style={buttonText}>Kirim Notifikasi Sekarang</Text>
-      </Pressable>
-
-      <Pressable onPress={scheduleNotification} style={buttonStyle("#0891B2")}>
-        <Text style={buttonText}>Jadwalkan Notifikasi 10 Detik</Text>
-      </Pressable>
-
-      <Pressable
-        onPress={scheduleDailyNotification}
-        style={buttonStyle("#7C3AED")}
-      >
-        <Text style={buttonText}>Pengingat Harian Jam 08.00</Text>
-      </Pressable>
-
-      <Pressable onPress={cancelNotification} style={buttonStyle("#DC2626")}>
-        <Text style={buttonText}>Batalkan Notifikasi Terjadwal</Text>
-      </Pressable>
-
       <View
         style={{
-          padding: 15,
-          backgroundColor: "white",
-          borderRadius: 10,
+          padding: 20,
+          backgroundColor: "#FFFFFF",
+          borderRadius: 16,
+          gap: 14,
         }}
       >
-        <Text style={{ fontWeight: "bold" }}>Status Notifikasi</Text>
-
-        <Text style={{ marginTop: 8, color: "#666" }}>
-          {notificationId
-            ? "Terdapat notifikasi terjadwal."
-            : "Tidak ada ID notifikasi yang sedang disimpan."}
+        <Text style={{ fontSize: 24, fontWeight: "bold", color: "#1E293B" }}>
+          Pengingat Servis Pagi
         </Text>
 
-        {notificationId ? (
-          <Text selectable style={{ fontSize: 11, marginTop: 8 }}>
-            ID: {notificationId}
+        <Text style={{ color: "#64748B", lineHeight: 21 }}>
+          Aktifkan pengingat lokal harian pukul 08.00 untuk merencanakan servis
+          lebih awal, sebelum bengkel mulai ramai.
+        </Text>
+
+        <Text style={{ color: "#64748B" }}>
+          Status: {isScheduled ? "Aktif - setiap hari pukul 08.00" : "Nonaktif"}
+        </Text>
+
+        <Pressable
+          onPress={isScheduled ? disableReminder : enableReminder}
+          disabled={loading}
+          style={{
+            backgroundColor: isScheduled ? "#DC2626" : "#2563EB",
+            padding: 15,
+            borderRadius: 10,
+            alignItems: "center",
+            opacity: loading ? 0.65 : 1,
+          }}
+        >
+          <Text style={{ color: "#FFFFFF", fontWeight: "bold" }}>
+            {loading
+              ? "Memproses..."
+              : isScheduled
+                ? "Matikan Pengingat"
+                : "Aktifkan Pengingat 08.00"}
           </Text>
-        ) : null}
+        </Pressable>
       </View>
     </ScrollView>
   );
 }
-
-function buttonStyle(backgroundColor: string) {
-  return {
-    backgroundColor,
-    padding: 16,
-    borderRadius: 10,
-    alignItems: "center" as const,
-  };
-}
-
-const buttonText = {
-  color: "#FFFFFF",
-  fontWeight: "bold" as const,
-};

@@ -31,7 +31,7 @@ function RootNavigator() {
     const screen = data.screen;
 
     // Daftar halaman yang diizinkan.
-    const allowedRoutes = ["/", "/booking", "/push", "/notifications"];
+    const allowedRoutes = ["/", "/booking", "/notifications"];
 
     const destination =
       typeof screen === "string" && allowedRoutes.includes(screen)
@@ -167,16 +167,23 @@ function RootNavigator() {
       />
 
       <Stack.Screen
-        name="login"
+        name="vehicle-details"
         options={{
-          title: "Login Bengkelin",
+          title: "Data Kendaraan",
         }}
       />
 
       <Stack.Screen
-        name="push"
+        name="workshops"
         options={{
-          title: "Push Notification",
+          title: "Bengkel di Malang",
+        }}
+      />
+
+      <Stack.Screen
+        name="login"
+        options={{
+          title: "Login Bengkelin",
         }}
       />
 

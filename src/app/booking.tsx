@@ -1,8 +1,9 @@
 import { router, useLocalSearchParams } from "expo-router";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
+  Linking,
   Platform,
   Pressable,
   ScrollView,
@@ -24,17 +25,49 @@ export default function BookingScreen() {
     price?: string;
     duration?: string;
     vehicleMake?: string;
+    vehicleType?: string;
+    vehicleModel?: string;
+    vehicleYear?: string;
+    licensePlate?: string;
+    vehicleNotes?: string;
+    workshopId?: string;
+    workshopName?: string;
+    workshopAddress?: string;
+    workshopLatitude?: string;
+    workshopLongitude?: string;
+    distanceFromSearchOrigin?: string;
+    workshopType?: string;
+    workshopServiceMessage?: string;
   }>();
 
   const { user } = useAuth();
 
   const [bookingSuccess, setBookingSuccess] = useState(false);
   const [saving, setSaving] = useState(false);
+  const savingRef = useRef(false);
   const [userLocation, setUserLocation] =
     useState<Location.LocationObject | null>(null);
   const [locationLoading, setLocationLoading] = useState(true);
 
   const price = Number(params.price ?? 0);
+
+  async function openWorkshopLocation() {
+    const latitude = Number(params.workshopLatitude);
+    const longitude = Number(params.workshopLongitude);
+    if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) return;
+
+    try {
+      await Linking.openURL(
+        `https://www.google.com/maps/search/?api=1&query=${latitude},${longitude}`,
+      );
+    } catch (error) {
+      console.error("Gagal membuka lokasi bengkel:", error);
+      Alert.alert(
+        "Peta Tidak Dapat Dibuka",
+        "Coba buka tautan lokasi lagi atau periksa aplikasi peta.",
+      );
+    }
+  }
 
   // Meminta izin notifikasi browser
   async function requestWebNotificationPermission() {
@@ -167,7 +200,7 @@ export default function BookingScreen() {
 
   // Menyimpan booking ke Supabase
   async function confirmBooking() {
-    if (saving) return;
+    if (savingRef.current) return;
 
     if (!user) {
       Alert.alert("Login Diperlukan", "Silakan login terlebih dahulu.");
@@ -198,7 +231,36 @@ export default function BookingScreen() {
       return;
     }
 
+    if (!Number.isFinite(price) || price < 0) {
+      Alert.alert(
+        "Harga Layanan Tidak Valid",
+        "Kembali dan pilih layanan lagi.",
+      );
+      return;
+    }
+
+    if (
+      params.vehicleType &&
+      ((params.vehicleType !== "motor" && params.vehicleType !== "mobil") ||
+        !params.vehicleMake?.trim() ||
+        !params.vehicleModel?.trim() ||
+        !Number.isInteger(Number(params.vehicleYear)) ||
+        Number(params.vehicleYear) < 1886 ||
+        Number(params.vehicleYear) > new Date().getFullYear() + 1 ||
+        !params.workshopId ||
+        !params.workshopName ||
+        !Number.isFinite(Number(params.workshopLatitude)) ||
+        !Number.isFinite(Number(params.workshopLongitude)))
+    ) {
+      Alert.alert(
+        "Data Kendaraan Tidak Valid",
+        "Kembali dan lengkapi data kendaraan terlebih dahulu.",
+      );
+      return;
+    }
+
     try {
+      savingRef.current = true;
       setSaving(true);
 
       // Meminta izin notifikasi web sebelum menyimpan booking
@@ -210,7 +272,12 @@ export default function BookingScreen() {
         user_id: user.id,
         service_id: Number(params.serviceId),
         service_name: params.service,
-        vehicle_category: params.category,
+        vehicle_category:
+          params.vehicleType === "motor"
+            ? "Motor"
+            : params.vehicleType === "mobil"
+              ? "Mobil"
+              : params.category,
         vehicle_make: params.vehicleMake ?? "-",
         duration: params.duration,
         price: price,
@@ -236,6 +303,7 @@ export default function BookingScreen() {
         error.message ?? "Terjadi kesalahan saat menyimpan booking.",
       );
     } finally {
+      savingRef.current = false;
       setSaving(false);
     }
   }
@@ -249,7 +317,9 @@ export default function BookingScreen() {
     <ScrollView style={styles.container}>
       <View style={styles.header}>
         <Text style={styles.logo}>Konfirmasi Booking</Text>
-        <Text style={styles.subtitle}>Periksa layanan pilihanmu</Text>
+        <Text style={styles.subtitle}>
+          Periksa detail layanan, kendaraan, dan bengkel pilihanmu.
+        </Text>
       </View>
 
       {bookingSuccess ? (
@@ -271,14 +341,72 @@ export default function BookingScreen() {
           <Text style={styles.duration}>Nama layanan</Text>
           <Text style={styles.serviceName}>{params.service ?? "-"}</Text>
 
-          <Text style={styles.duration}>Jenis kendaraan</Text>
+          <Text style={styles.duration}>Kategori layanan</Text>
           <Text style={styles.serviceName}>{params.category ?? "-"}</Text>
+
+          <Text style={styles.duration}>Jenis kendaraan</Text>
+          <Text style={styles.serviceName}>
+            {params.vehicleType === "motor"
+              ? "Motor"
+              : params.vehicleType === "mobil"
+                ? "Mobil"
+                : params.category ?? "-"}
+          </Text>
 
           {params.vehicleMake ? (
             <>
-              <Text style={styles.duration}>Merek kendaraan</Text>
-              <Text style={styles.serviceName}>{params.vehicleMake}</Text>
+              <Text style={styles.duration}>Merek dan model</Text>
+              <Text style={styles.serviceName}>
+                {params.vehicleMake} {params.vehicleModel ?? ""}
+              </Text>
+              <Text style={styles.duration}>Tahun kendaraan</Text>
+              <Text style={styles.serviceName}>{params.vehicleYear ?? "-"}</Text>
             </>
+          ) : null}
+
+          {params.licensePlate ? (
+            <>
+              <Text style={styles.duration}>Nomor polisi</Text>
+              <Text style={styles.serviceName}>{params.licensePlate}</Text>
+            </>
+          ) : null}
+
+          {params.vehicleNotes ? (
+            <>
+              <Text style={styles.duration}>Catatan kendaraan</Text>
+              <Text style={styles.serviceName}>{params.vehicleNotes}</Text>
+            </>
+          ) : null}
+
+          <Text style={styles.duration}>Bengkel</Text>
+          <Text style={styles.serviceName}>{params.workshopName ?? "-"}</Text>
+          {params.workshopAddress ? (
+            <Text style={styles.duration}>{params.workshopAddress}</Text>
+          ) : null}
+          {params.distanceFromSearchOrigin ? (
+            <Text style={styles.duration}>
+              Jarak dari pusat Malang: {params.distanceFromSearchOrigin}
+            </Text>
+          ) : null}
+          {params.workshopType ? (
+            <Text style={styles.duration}>
+              Jenis bengkel: {params.workshopType}
+            </Text>
+          ) : null}
+          {params.workshopServiceMessage ? (
+            <Text style={styles.duration}>
+              {params.workshopServiceMessage}
+            </Text>
+          ) : null}
+          {params.workshopLatitude && params.workshopLongitude ? (
+            <Pressable
+              style={styles.secondaryButton}
+              onPress={openWorkshopLocation}
+            >
+              <Text style={styles.secondaryButtonText}>
+                Buka Lokasi Bengkel
+              </Text>
+            </Pressable>
           ) : null}
 
           <Text style={styles.duration}>Durasi</Text>
